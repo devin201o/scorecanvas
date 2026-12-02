@@ -77,4 +77,3 @@ export const yToStaffPos = (l: Layout, part: number, y: number) =>
 
 export const staffPosToY = (l: Layout, part: number, pos: number) =>
   l.staves[part].bottomLineY - (pos * l.spacing) / 2;
-

@@ -79,7 +79,7 @@ function cornerIndices(pts: StrokePoint[], reach: number): number[] {
     if (j !== i && k !== i) {
       const a1 = Math.atan2(pts[i].y - pts[j].y, pts[i].x - pts[j].x);
       const a2 = Math.atan2(pts[k].y - pts[i].y, pts[k].x - pts[i].x);
-      angle = Math.abs((((a2 - a1) * 180) / Math.PI + 540) % 360 - 180);
+      angle = Math.abs(((((a2 - a1) * 180) / Math.PI + 540) % 360) - 180);
     }
     if (angle > CORNER_DEG) {
       if (angle > bestAngle) [best, bestAngle] = [i, angle];
@@ -101,7 +101,12 @@ export function strokeToEdit(points: StrokePoint[], ctx: ConvertContext): Stroke
   const total = l.totalBeats;
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
-  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [minX, maxX, minY, maxY] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+  ];
   const clampBeat = (b: number) => Math.max(0, Math.min(total - 1e-6, b));
   const beats = xs.map((x) => clampBeat(xToBeat(l, x)));
   const snapDown = (b: number) => Math.floor(b / g + 1e-6) * g;
@@ -115,7 +120,12 @@ export function strokeToEdit(points: StrokePoint[], ctx: ConvertContext): Stroke
   // Gesture: click -> single note.
   if (maxX - minX < CLICK_PX && maxY - minY < CLICK_PX) {
     const start = snapDown(clampBeat(xToBeat(l, (minX + maxX) / 2)));
-    return { kind: 'single', from: start, to: start + g, events: [note(start, g, [pitchAtY(ctx, (minY + maxY) / 2)])] };
+    return {
+      kind: 'single',
+      from: start,
+      to: start + g,
+      events: [note(start, g, [pitchAtY(ctx, (minY + maxY) / 2)])],
+    };
   }
 
   const from = snapDown(Math.min(...beats));
@@ -164,7 +174,8 @@ export function strokeToEdit(points: StrokePoint[], ctx: ConvertContext): Stroke
     const k = Math.max(0, Math.min(n - 1, Math.round((beats[i] - from) / g)));
     const prev = override.get(k);
     // Collision: keep the point that deviates most from the step's mean.
-    if (prev === undefined || Math.abs(ys[i] - stepYs[k]) > Math.abs(prev - stepYs[k])) override.set(k, ys[i]);
+    if (prev === undefined || Math.abs(ys[i] - stepYs[k]) > Math.abs(prev - stepYs[k]))
+      override.set(k, ys[i]);
   }
   const stepPitches = stepYs.map((y, k) => pitchAtY(ctx, override.get(k) ?? y));
 

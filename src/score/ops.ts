@@ -50,11 +50,13 @@ export function normalize(events: NoteEvent[], total: number, bpm: number): Note
 
   let cursor = 0;
   for (const n of clipped) {
-    if (n.start > cursor + EPS) pushSplit({ id: id('r'), start: cursor, duration: n.start - cursor, pitches: [] });
+    if (n.start > cursor + EPS)
+      pushSplit({ id: id('r'), start: cursor, duration: n.start - cursor, pitches: [] });
     pushSplit(n);
     cursor = n.start + n.duration;
   }
-  if (total > cursor + EPS) pushSplit({ id: id('r'), start: cursor, duration: total - cursor, pitches: [] });
+  if (total > cursor + EPS)
+    pushSplit({ id: id('r'), start: cursor, duration: total - cursor, pitches: [] });
   return out;
 }
 

@@ -10,7 +10,8 @@ const same = (a: NoteEvent, b: NoteEvent) => JSON.stringify(a) === JSON.stringif
 
 /** Diff two event lists by id. Rests are ignored: they are derived from gaps. */
 export function diffEvents(before: NoteEvent[], after: NoteEvent[]): EventDiff {
-  const notes = (es: NoteEvent[]) => new Map(es.filter((e) => e.pitches.length).map((e) => [e.id, e]));
+  const notes = (es: NoteEvent[]) =>
+    new Map(es.filter((e) => e.pitches.length).map((e) => [e.id, e]));
   const b = notes(before);
   const a = notes(after);
   return {

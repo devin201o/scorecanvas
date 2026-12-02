@@ -31,7 +31,8 @@ function stroke(...verts: [number, number][]): StrokePoint[] {
   return pts;
 }
 
-const names = (es: NoteEvent[]) => es.filter((e) => e.pitches.length).map((e) => e.pitches.map(pitchName).join('+'));
+const names = (es: NoteEvent[]) =>
+  es.filter((e) => e.pitches.length).map((e) => e.pitches.map(pitchName).join('+'));
 
 describe('strokeToEdit', () => {
   it('flat line -> one long note', () => {
@@ -82,7 +83,10 @@ describe('strokeToEdit', () => {
   });
 
   it('scribble -> erase', () => {
-    const edit = strokeToEdit(stroke([1, 2], [1.8, 3], [1, 2], [1.8, 3], [1, 2], [1.8, 3], [1, 2]), ctx)!;
+    const edit = strokeToEdit(
+      stroke([1, 2], [1.8, 3], [1, 2], [1.8, 3], [1, 2], [1.8, 3], [1, 2]),
+      ctx,
+    )!;
     expect(edit.kind).toBe('erase');
     expect(edit.from).toBe(1);
     expect(edit.to).toBe(2);

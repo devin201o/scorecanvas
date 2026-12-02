@@ -5,8 +5,21 @@ const SEMIS = [0, 2, 4, 5, 7, 9, 11];
 
 /** Major keys by number of sharps (+) / flats (-). */
 export const KEY_FIFTHS: Record<string, number> = {
-  Cb: -7, Gb: -6, Db: -5, Ab: -4, Eb: -3, Bb: -2, F: -1,
-  C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, 'F#': 6, 'C#': 7,
+  Cb: -7,
+  Gb: -6,
+  Db: -5,
+  Ab: -4,
+  Eb: -3,
+  Bb: -2,
+  F: -1,
+  C: 0,
+  G: 1,
+  D: 2,
+  A: 3,
+  E: 4,
+  B: 5,
+  'F#': 6,
+  'C#': 7,
 };
 export const KEYS = Object.keys(KEY_FIFTHS).sort((a, b) => KEY_FIFTHS[a] - KEY_FIFTHS[b]);
 
