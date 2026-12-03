@@ -1,27 +1,23 @@
 import { KEYS } from '../score/keys';
 import type { Score } from '../score/types';
 
-export type Tool = 'note' | 'ink';
 export const GRIDS = [0.25, 0.5, 1];
 export const GRID_LABEL: Record<number, string> = { 0.25: '1/16', 0.5: '1/8', 1: '1/4' };
 
 export type UiState = {
   score: Score;
-  tool: Tool;
   grid: number;
   active: number;
   playing: boolean;
 };
 
 export type TopbarActions = {
-  setTool: (t: Tool) => void;
   cycleGrid: () => void;
   setKey: (k: string) => void;
   setTempo: (bpm: number) => void;
   togglePlay: () => void;
   setActive: (i: number) => void;
   toggleVisible: (i: number) => void;
-  toggleInk: (i: number) => void;
   toggleHelp: () => void;
 };
 
@@ -31,9 +27,6 @@ const opt = (on: boolean) => (on ? 'on' : '');
 export function renderTopbar(el: HTMLElement, s: UiState, a: TopbarActions) {
   el.innerHTML = `
     <span class="brand">Score Canvas</span>
-    <span class="group"><span class="label">tool</span>
-      <button data-tool="note" class="${opt(s.tool === 'note')}">Note <kbd>N</kbd></button>
-      <button data-tool="ink" class="${opt(s.tool === 'ink')}">Ink <kbd>I</kbd></button></span>
     <span class="group"><span class="label">grid</span>
       <button data-grid>${GRID_LABEL[s.grid]} <kbd>G</kbd></button></span>
     <span class="group"><span class="label">key</span>
@@ -46,7 +39,6 @@ export function renderTopbar(el: HTMLElement, s: UiState, a: TopbarActions) {
         (p, i) => `<span class="layer ${opt(i === s.active)}">
           <button data-active="${i}" class="${opt(i === s.active)}">${i + 1} ${p.name}</button>
           <button data-visible="${i}" class="meta ${p.visible ? '' : 'off'}">${p.visible ? 'shown' : 'hidden'}</button>
-          <button data-ink="${i}" class="meta ${p.inkVisible ? '' : 'off'}">ink ${p.inkVisible ? 'on' : 'off'}</button>
         </span>`,
       )
       .join('')}</span>
@@ -56,12 +48,10 @@ export function renderTopbar(el: HTMLElement, s: UiState, a: TopbarActions) {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
     const d = b.dataset;
-    if (d.tool) a.setTool(d.tool as Tool);
-    else if ('grid' in d) a.cycleGrid();
+    if ('grid' in d) a.cycleGrid();
     else if ('play' in d) a.togglePlay();
     else if (d.active) a.setActive(+d.active);
     else if (d.visible) a.toggleVisible(+d.visible);
-    else if (d.ink) a.toggleInk(+d.ink);
     else if ('help' in d) a.toggleHelp();
     b.blur(); // keep Space for playback, not button activation
   };
@@ -74,12 +64,9 @@ export function renderTopbar(el: HTMLElement, s: UiState, a: TopbarActions) {
 }
 
 export const HELP = [
-  ['N', 'note pen'],
-  ['I', 'ink pen'],
   ['1 / 2', 'active part'],
   ['G', 'grid step'],
   ['Alt + draw', 'chromatic snapping'],
-  ['H', 'hide/show ink of active part'],
   ['Space', 'play / stop'],
   ['⌘Z / ⇧⌘Z', 'undo / redo'],
   ['?', 'this overlay'],

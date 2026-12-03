@@ -13,16 +13,14 @@ npm run build
 
 | Key                              | Action                                          |
 | -------------------------------- | ----------------------------------------------- |
-| `N` / `I`                        | Note pen / Ink pen                              |
 | `1` / `2`                        | Active part                                     |
 | `G`                              | Grid step: 1/16, 1/8, 1/4                       |
 | `Alt` + draw                     | Chromatic snapping (instead of the key's scale) |
-| `H`                              | Hide/show the ink of the active part            |
 | `Space`                          | Play / stop                                     |
 | `Cmd/Ctrl+Z`, `Shift+Cmd/Ctrl+Z` | Undo / redo                                     |
 | `?`                              | Shortcut overlay                                |
 
-Note-pen gestures: a **line** gives a melody. A **short vertical stroke** gives a chord in stacked 3rds. A **click** gives a single note of grid length. A **scribble** erases the notes under it.
+Drawing gestures: a **line** gives a melody. A **short vertical stroke** gives a chord in stacked 3rds. A **click** gives a single note of grid length. A **scribble** erases the notes under it.
 
 ## Architecture
 

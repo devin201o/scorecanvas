@@ -28,9 +28,7 @@ export function emptyScore(settings: ScoreSettings = DEFAULT_SETTINGS): Score {
       duration: bpm,
       pitches: [],
     })),
-    ink: [],
     visible: true,
-    inkVisible: true,
   }));
   return { ...settings, parts };
 }

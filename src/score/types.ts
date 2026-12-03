@@ -10,16 +10,12 @@ export type NoteEvent = {
   tieToNext?: boolean;
 };
 
-export type InkStroke = { id: string; points: { x: number; y: number }[] };
-
 export type Part = {
   id: string;
   name: string;
   events: NoteEvent[];
-  ink: InkStroke[];
-  /** Whole layer (notes + ink) visible. */
+  /** Layer visible (rendered and played). */
   visible: boolean;
-  inkVisible: boolean;
 };
 
 export type Score = {

@@ -1,14 +1,14 @@
 import './style.css';
 import { Player } from './audio/player';
 import { History } from './score/history';
-import { beatsPerMeasure, emptyScore, id, totalBeats } from './score/model';
+import { beatsPerMeasure, emptyScore, totalBeats } from './score/model';
 import { replaceRange } from './score/ops';
 import { beatToX, computeLayout } from './render/layout';
 import { Overlay } from './render/overlay';
 import { renderScore } from './render/vexflow';
 import { captureStrokes } from './stroke/capture';
 import { strokeToEdit } from './stroke/convert';
-import { GRIDS, renderHelp, renderTopbar, type Tool, type UiState } from './ui/topbar';
+import { GRIDS, renderHelp, renderTopbar, type UiState } from './ui/topbar';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const scoreEl = $<HTMLDivElement>('#score');
@@ -16,7 +16,7 @@ const canvas = $<HTMLCanvasElement>('#overlay');
 const topbar = $('#topbar');
 const help = $('#help');
 
-const state: UiState = { score: emptyScore(), tool: 'note', grid: 0.5, active: 0, playing: false };
+const state: UiState = { score: emptyScore(), grid: 0.5, active: 0, playing: false };
 const history = new History();
 const layout = computeLayout(state.score);
 const overlay = new Overlay(canvas);
@@ -35,19 +35,11 @@ function commit(mutate: () => void) {
 function render() {
   const { score, active } = state;
   renderScore(scoreEl, score, layout, active);
-  overlay.ink = score.parts.map((p, i) => ({
-    strokes: p.visible && p.inkVisible ? p.ink : [],
-    alpha: i === active ? 0.64 : 0.22,
-  }));
   overlay.invalidate();
   renderTopbar(topbar, state, actions);
 }
 
 const actions = {
-  setTool(t: Tool) {
-    state.tool = t;
-    render();
-  },
   cycleGrid() {
     state.grid = GRIDS[(GRIDS.indexOf(state.grid) + 1) % GRIDS.length];
     render();
@@ -75,9 +67,6 @@ const actions = {
   toggleVisible(i: number) {
     commit(() => (state.score.parts[i].visible = !state.score.parts[i].visible));
   },
-  toggleInk(i: number) {
-    commit(() => (state.score.parts[i].inkVisible = !state.score.parts[i].inkVisible));
-  },
   toggleHelp() {
     help.hidden = !help.hidden;
   },
@@ -100,18 +89,13 @@ function tickPlayhead() {
 
 captureStrokes(canvas, {
   onMove(points) {
-    overlay.live = { points, dashed: state.tool === 'note' };
+    overlay.live = points;
     overlay.invalidate();
   },
   onEnd(points, alt) {
     overlay.live = null;
     overlay.invalidate();
     const part = state.score.parts[state.active];
-    if (state.tool === 'ink') {
-      if (points.length > 1)
-        commit(() => part.ink.push({ id: id('i'), points: points.map(({ x, y }) => ({ x, y })) }));
-      return;
-    }
     const edit = strokeToEdit(points, {
       layout,
       part: state.active,
@@ -152,21 +136,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (mod || e.altKey) return;
   switch (e.key) {
-    case 'n':
-    case 'N':
-      return actions.setTool('note');
-    case 'i':
-    case 'I':
-      return actions.setTool('ink');
     case '1':
     case '2':
       return actions.setActive(+e.key - 1);
     case 'g':
     case 'G':
       return actions.cycleGrid();
-    case 'h':
-    case 'H':
-      return actions.toggleInk(state.active);
     case '?':
       return actions.toggleHelp();
     case 'Escape':
