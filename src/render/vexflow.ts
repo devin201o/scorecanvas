@@ -14,6 +14,7 @@ import {
 import type { Pitch, Score } from '../score/types';
 import { splitDuration } from './durations';
 import { type Layout, beatToX } from './layout';
+import { SELECT_COLOR } from './overlay';
 
 const vfKey = (p: Pitch) =>
   `${p.step.toLowerCase()}${p.alter === 1 ? '#' : p.alter === -1 ? 'b' : ''}/${p.octave}`;
@@ -21,7 +22,13 @@ const vfKey = (p: Pitch) =>
 const HEAD_INSET = 4; // notehead sits slightly right of its beat line
 
 /** Score -> SVG. Derived entirely from the model; notes are pinned to the shared layout. */
-export function renderScore(el: HTMLDivElement, score: Score, l: Layout, active: number) {
+export function renderScore(
+  el: HTMLDivElement,
+  score: Score,
+  l: Layout,
+  active: number,
+  selected: Set<string> = new Set(),
+) {
   el.innerHTML = '';
   const renderer = new Renderer(el, Renderer.Backends.SVG);
   renderer.resize(l.width, l.height);
@@ -61,6 +68,8 @@ export function renderScore(el: HTMLDivElement, score: Score, l: Layout, active:
             autoStem: true,
           });
           if (pc.dots) Dot.buildAndAttach([note], { all: true });
+          if (pi === active && selected.has(ev.id))
+            note.setStyle({ fillStyle: SELECT_COLOR, strokeStyle: SELECT_COLOR });
           notes.push(note);
           targets.push(beatToX(l, m0 + pc.start) + HEAD_INSET);
           const tie = !rest && (i < pieces.length - 1 || !!ev.tieToNext);

@@ -8,14 +8,28 @@ import { Overlay } from './render/overlay';
 import { renderScore } from './render/vexflow';
 import { captureStrokes } from './stroke/capture';
 import { strokeToEdit } from './stroke/convert';
+import { marqueeToRange, rangeBoxes } from './stroke/select';
+import { type RegionOp, applyRegion, selectNotes } from './transforms/region';
 import { streamline } from './transforms/streamline';
-import { BARS, GRIDS, renderHelp, renderTopbar, type UiState } from './ui/topbar';
+import { KEYS } from './score/keys';
+import { type RadialItem, RadialMenu } from './ui/radial';
+import {
+  BARS,
+  GRID_LABEL,
+  GRIDS,
+  renderHelp,
+  renderSelectionMenu,
+  renderTopbar,
+  type UiState,
+} from './ui/topbar';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const scoreEl = $<HTMLDivElement>('#score');
 const canvas = $<HTMLCanvasElement>('#overlay');
 const topbar = $('#topbar');
 const help = $('#help');
+const selMenu = $('#selmenu');
+const radial = new RadialMenu($('#radial'));
 
 const state: UiState = {
   score: emptyScore(),
@@ -25,6 +39,8 @@ const state: UiState = {
   playing: false,
 };
 const history = new History();
+/** Selected note ids in the active part (Shift + drag); null when nothing is selected. */
+let selection: Set<string> | null = null;
 const STAGE_MARGIN = 24; // #stage margin in style.css
 /** Bars wrap onto new rows to fit the window; the stage shrinks to the score and is centred. */
 const fitLayout = () =>
@@ -57,28 +73,80 @@ function commit(mutate: () => void) {
 function render() {
   const { score, active } = state;
   if (layout.measures.length !== score.measures) relayout();
-  renderScore(scoreEl, score, layout, active);
+  // Drop ids that no longer exist (undo, bar count changes, overwritten notes).
+  const notes = score.parts[active].events.filter((e) => e.pitches.length);
+  const picked = notes.filter((e) => selection?.has(e.id));
+  selection = picked.length ? new Set(picked.map((e) => e.id)) : null;
+  renderScore(scoreEl, score, layout, active, selection ?? undefined);
+  overlay.selection = picked.length
+    ? rangeBoxes(
+        layout,
+        active,
+        Math.min(...picked.map((e) => e.start)),
+        Math.max(...picked.map((e) => e.start + e.duration)),
+      )
+    : [];
   overlay.invalidate();
   renderTopbar(topbar, state, actions);
+  renderSelectionMenu(
+    selMenu,
+    overlay.selection[0] ?? null,
+    actions.applyOp,
+    actions.clearSelection,
+  );
+}
+
+function setSelection(ids: Set<string> | null) {
+  selection = ids?.size ? ids : null;
+  render();
 }
 
 const actions = {
+  applyOp(op: RegionOp) {
+    if (!selection) return;
+    const ids = selection;
+    const s = state.score;
+    const part = s.parts[state.active];
+    commit(() => {
+      const r = applyRegion(op, part.events, ids, {
+        key: s.key,
+        beatsPerMeasure: beatsPerMeasure(s),
+        totalBeats: totalBeats(s),
+        other: s.parts[1 - state.active].events,
+        grid: state.grid,
+      });
+      part.events = r.events;
+      selection = r.selected;
+    });
+  },
+  clearSelection() {
+    setSelection(null);
+  },
+  setStreamline(on: boolean) {
+    state.streamline = on;
+    render();
+  },
   toggleStreamline() {
-    state.streamline = !state.streamline;
+    actions.setStreamline(!state.streamline);
+  },
+  setGrid(g: number) {
+    state.grid = g;
     render();
   },
   cycleGrid() {
-    state.grid = GRIDS[(GRIDS.indexOf(state.grid) + 1) % GRIDS.length];
-    render();
+    actions.setGrid(GRIDS[(GRIDS.indexOf(state.grid) + 1) % GRIDS.length]);
   },
-  cycleBars() {
-    if (player.playing) player.stop();
+  setBars(n: number) {
     const s = state.score;
-    const n = BARS[(BARS.indexOf(s.measures) + 1) % BARS.length];
+    if (n === s.measures) return;
+    if (player.playing) player.stop();
     commit(() => {
       s.measures = n;
       for (const p of s.parts) p.events = normalize(p.events, totalBeats(s), beatsPerMeasure(s));
     });
+  },
+  cycleBars() {
+    actions.setBars(BARS[(BARS.indexOf(state.score.measures) + 1) % BARS.length]);
   },
   setKey(k: string) {
     commit(() => (state.score.key = k));
@@ -98,6 +166,7 @@ const actions = {
   },
   setActive(i: number) {
     state.active = i;
+    selection = null;
     render();
   },
   toggleVisible(i: number) {
@@ -131,14 +200,35 @@ function tickPlayhead() {
   requestAnimationFrame(tickPlayhead);
 }
 
+const boxOf = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+  x0: Math.min(a.x, b.x),
+  y0: Math.min(a.y, b.y),
+  x1: Math.max(a.x, b.x),
+  y1: Math.max(a.y, b.y),
+});
+
 captureStrokes(canvas, {
-  onMove(points) {
-    overlay.live = points;
+  onOutsideClick() {
+    if (selection) actions.clearSelection();
+  },
+  onMove(points, { shift }) {
+    if (shift) overlay.marquee = boxOf(points[0], points[points.length - 1]);
+    else overlay.live = points;
     overlay.invalidate();
   },
-  onEnd(points, alt) {
+  onEnd(points, { alt, shift }) {
     overlay.live = null;
+    overlay.marquee = null;
     overlay.invalidate();
+    // Shift + drag: select the notes in the rectangle (a Shift + click clears the selection).
+    if (shift) {
+      const [a, b] = [points[0], points[points.length - 1]];
+      if (Math.abs(a.x - b.x) < 4 && Math.abs(a.y - b.y) < 4) return setSelection(null);
+      const m = marqueeToRange(layout, state.active, a, b);
+      const events = state.score.parts[state.active].events;
+      return setSelection(selectNotes(events, m.from, m.to, m.lo, m.hi));
+    }
+    selection = null; // drawing replaces notes; start fresh
     const part = state.score.parts[state.active];
     const edit = strokeToEdit(points, {
       layout,
@@ -172,6 +262,68 @@ captureStrokes(canvas, {
   },
 });
 
+/** The radial menu's rings, built from the current state each time it opens. */
+function radialItems(): RadialItem[] {
+  const s = state.score;
+  return [
+    {
+      label: 'raw',
+      hint: 'pen',
+      active: !state.streamline,
+      run: () => actions.setStreamline(false),
+    },
+    {
+      label: 'streamline',
+      hint: 'pen',
+      active: state.streamline,
+      run: () => actions.setStreamline(true),
+    },
+    {
+      label: 'grid',
+      hint: GRID_LABEL[state.grid],
+      children: () =>
+        GRIDS.map((g) => ({
+          label: GRID_LABEL[g],
+          active: g === state.grid,
+          run: () => actions.setGrid(g),
+        })),
+    },
+    {
+      label: 'bars',
+      hint: String(s.measures),
+      children: () =>
+        BARS.map((n) => ({
+          label: String(n),
+          active: n === s.measures,
+          run: () => actions.setBars(n),
+        })),
+    },
+    {
+      label: 'key',
+      hint: s.key,
+      children: () =>
+        KEYS.map((k) => ({ label: k, active: k === s.key, run: () => actions.setKey(k) })),
+    },
+    {
+      label: player.playing ? 'stop' : 'play',
+      hint: `${s.tempo} bpm`,
+      run: () => actions.togglePlay(),
+    },
+  ];
+}
+
+const isTextField = (t: EventTarget | null) =>
+  !!(t as Element | null)?.closest?.('input, select, textarea');
+// Right-click opens the radial menu instead of the browser's context menu (kept in text fields).
+window.addEventListener('contextmenu', (e) => {
+  if (!isTextField(e.target)) e.preventDefault();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 2 || isTextField(e.target)) return;
+  e.preventDefault();
+  radial.open(e.clientX, e.clientY, radialItems);
+});
+
 function undoRedo(redo: boolean) {
   const next = redo ? history.redo(state.score) : history.undo(state.score);
   if (!next) return;
@@ -181,6 +333,10 @@ function undoRedo(redo: boolean) {
 
 window.addEventListener('keydown', (e) => {
   if ((e.target as Element).matches?.('input, select, textarea')) return;
+  if (radial.isOpen) {
+    if (e.key === 'Escape') radial.close();
+    return;
+  }
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') {
     e.preventDefault();
@@ -188,6 +344,31 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (mod || e.altKey) return;
+  if (selection) {
+    const op = (
+      {
+        ArrowUp: e.shiftKey ? 'octaveUp' : 'up',
+        ArrowDown: e.shiftKey ? 'octaveDown' : 'down',
+        r: 'reverse',
+        R: 'reverse',
+        i: 'invert',
+        I: 'invert',
+        Enter: 'streamline',
+        d: 'duplicate',
+        D: 'duplicate',
+        Delete: 'delete',
+        Backspace: 'delete',
+      } as Record<string, RegionOp>
+    )[e.key];
+    if (op) {
+      e.preventDefault();
+      return actions.applyOp(op);
+    }
+    if (e.key === 'Escape') {
+      help.hidden = true;
+      return actions.clearSelection();
+    }
+  }
   switch (e.key) {
     case '1':
     case '2':

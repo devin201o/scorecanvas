@@ -1,4 +1,5 @@
 import { KEYS } from '../score/keys';
+import type { RegionOp } from '../transforms/region';
 import type { Score } from '../score/types';
 
 export const GRIDS = [0.25, 0.5, 1];
@@ -79,6 +80,8 @@ export const HELP = [
   ['G', 'grid step'],
   ['B', 'number of bars'],
   ['Alt + draw', 'chromatic snapping'],
+  ['Shift + drag', 'select notes (rectangle)'],
+  ['right-click', 'radial menu: pen, grid, bars, key, play'],
   ['Space', 'play / stop'],
   ['⌘Z / ⇧⌘Z', 'undo / redo'],
   ['?', 'this overlay'],
@@ -87,7 +90,54 @@ export const HELP = [
   ['vertical', 'chord (3rds)'],
   ['click', 'single note'],
   ['scribble', 'erase'],
+  ['—', ''],
+  ['↑ / ↓', 'selection: scale step'],
+  ['⇧↑ / ⇧↓', 'selection: octave'],
+  ['R / I', 'selection: reverse / invert'],
+  ['Enter', 'selection: streamline'],
+  ['D', 'selection: duplicate after'],
+  ['Del', 'selection: delete'],
+  ['Esc', 'clear selection'],
 ];
+
+const SELECTION_OPS: [RegionOp, string, string][] = [
+  ['up', '↑', 'step up'],
+  ['down', '↓', 'step down'],
+  ['octaveUp', '⇧↑', 'octave up'],
+  ['octaveDown', '⇧↓', 'octave down'],
+  ['reverse', 'R', 'reverse'],
+  ['invert', 'I', 'invert'],
+  ['streamline', '⏎', 'streamline'],
+  ['duplicate', 'D', 'duplicate'],
+  ['delete', '⌫', 'delete'],
+];
+
+/** Floating actions for the selection, placed just above its first box (or hidden). */
+export function renderSelectionMenu(
+  el: HTMLElement,
+  at: { x0: number; y0: number } | null,
+  apply: (op: RegionOp) => void,
+  clear: () => void,
+) {
+  el.hidden = !at;
+  if (!at) return;
+  el.style.top = `${Math.max(0, at.y0 - 36)}px`;
+  el.innerHTML =
+    SELECTION_OPS.map(
+      ([op, k, label]) =>
+        `<button data-op="${op}" title="${label}">${label} <kbd>${k}</kbd></button>`,
+    ).join('') + `<button data-clear title="clear selection">✕ <kbd>Esc</kbd></button>`;
+  // Keep the menu inside the score: shift it left when the selection is near the right edge.
+  const room = (el.parentElement?.clientWidth ?? Infinity) - el.offsetWidth;
+  el.style.left = `${Math.max(0, Math.min(at.x0, room))}px`;
+  el.onclick = (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    b.blur();
+    if (b.dataset.op) apply(b.dataset.op as RegionOp);
+    else if ('clear' in b.dataset) clear();
+  };
+}
 
 export function renderHelp(el: HTMLElement) {
   el.innerHTML = `<dl>${HELP.map(([k, v]) => (k === '—' ? '<hr />' : `<dt>${k}</dt><dd>${v}</dd>`)).join('')}</dl>`;

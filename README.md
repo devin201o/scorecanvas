@@ -21,8 +21,30 @@ npm run build
 | `Space`                          | Play / stop                                     |
 | `Cmd/Ctrl+Z`, `Shift+Cmd/Ctrl+Z` | Undo / redo                                     |
 | `?`                              | Shortcut overlay                                |
+| Right-click                      | Radial menu: pen, grid, bars, key, play         |
 
 Drawing gestures: a **line** gives a melody. A **short vertical stroke** gives a chord in stacked 3rds. A **click** gives a single note of grid length. A **scribble** erases the notes under it.
+
+### Radial menu (right-click)
+
+Right-click anywhere (except in text fields) opens a radial menu at the cursor instead of the browser's context menu: **raw** / **streamline** pen, **grid ›**, **bars ›**, **key ›** (laid out round the circle of fifths) and **play / stop**. It pops open from the cursor in about 0.1 s; sub-rings swap in place without re-animating. Each slice shows its current value, the current setting has a bright arc on its rim, the hovered slice eases outward and its name shows in the centre, and a small arc on the inner ring points at the cursor. Motion is off with the system's reduced-motion setting. Pick by **flicking** (hold the right button, move onto a slice, release) or by **clicking** (right-click, then click a slice). A › slice opens its options in place; the centre goes back (or closes), and `Esc` or a click outside closes. Code: `src/ui/radial.ts`.
+
+### Selection (`Shift` + drag)
+
+Drag a rectangle with `Shift` held to select notes in the active part. Within one row the rectangle selects by time and pitch; dragged across rows it selects the whole time span between its corners. A note tied across a barline is selected as a whole. A menu appears above the selection, and each action has a key:
+
+| Key                    | Action                                                                      |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `↑` / `↓`              | Move by a scale step                                                        |
+| `Shift+↑` / `Shift+↓`  | Move by an octave                                                           |
+| `R`                    | Reverse (retrograde) within the selection's span                            |
+| `I`                    | Invert around the first note                                                |
+| `Enter`                | Streamline the span (replaces everything in it)                             |
+| `D`                    | Duplicate right after the selection; the copy is selected, so repeat with D |
+| `Delete` / `Backspace` | Delete (leaves rests)                                                       |
+| `Esc`                  | Clear the selection (as does `Shift` + click)                               |
+
+Operations live in `src/transforms/region.ts` (pure); the rectangle mapping in `src/stroke/select.ts`. Drawing a new stroke clears the selection. The rectangle may start outside the score (in the margins); a plain click on empty page space clears the selection.
 
 ## Architecture
 
@@ -72,7 +94,7 @@ Playback accents the bar: downbeats loudest, then mid-bar, other beats, and off-
 
 ## Next steps
 
-- Lasso selection, with a radial menu of actions on the selection.
+- Freeform lasso selection, and more region actions (rhythm: double/halve speed; harmony: reharmonise).
 - Rule-based transforms (`src/transforms`): transpose, invert, retrograde, rhythm augmentation.
 - A red/green diff preview built on `diffEvents(before, after)`, with partial accept.
 - A/B playback of the original and the proposed version.

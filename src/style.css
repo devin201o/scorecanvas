@@ -18,9 +18,19 @@
 html,
 body {
   margin: 0;
+  /* Drags are strokes, not text selection (VexFlow glyphs are SVG text). */
+  user-select: none;
+  -webkit-user-select: none;
   background: #000;
   color: #fff;
   font: 12px/20px var(--font);
+}
+
+input,
+select,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 button,
@@ -110,6 +120,21 @@ button.meta.off {
   width: fit-content;
   margin: 24px auto;
 }
+/* Floating actions for a selection (Shift + drag). */
+#selmenu {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  white-space: nowrap;
+  background: #000;
+  border: 1px solid rgba(124, 196, 255, 0.5);
+}
+#selmenu button {
+  padding: 4px 8px;
+}
+#selmenu[hidden] {
+  display: none;
+}
 #overlay {
   position: absolute;
   inset: 0 auto auto 0;
@@ -160,4 +185,145 @@ button.meta.off {
 }
 #score [fill='black'] {
   fill: #fff;
+}
+
+/* Radial menu (right-click): a full-window layer while open. Motion: spring in, slices stagger. */
+#radial {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.28);
+  animation: radial-fade 80ms ease-out both;
+}
+#radial[hidden] {
+  display: none;
+}
+#radial.closing {
+  animation: radial-fade-out 90ms ease-in both;
+  pointer-events: none;
+}
+#radial svg {
+  display: block;
+  overflow: visible;
+}
+#radial .ring {
+  animation: radial-pop 110ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+}
+/* A sub-ring replaces the slices in place: no open animation. */
+#radial svg.still .ring,
+#radial svg.still .slice {
+  animation: none;
+}
+/* Same specificity as the rule above and later, so closing still animates after a sub-ring. */
+#radial.closing svg .ring {
+  animation: radial-shrink 90ms ease-in both;
+}
+#radial .plate {
+  fill: rgba(12, 12, 14, 0.96);
+  stroke: rgba(var(--white), 0.06);
+  filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.7));
+}
+#radial .slice {
+  animation: radial-slice 110ms ease-out backwards;
+  transition: transform 180ms var(--big);
+  cursor: pointer;
+}
+#radial .slice.hover {
+  transform: translate(var(--dx), var(--dy));
+}
+#radial .wedge {
+  fill: rgba(var(--white), 0.035);
+  stroke: rgba(var(--white), 0.07);
+  transition:
+    fill 140ms ease-out,
+    stroke 140ms ease-out;
+}
+#radial .slice.hover .wedge {
+  fill: rgba(var(--white), 0.13);
+  stroke: rgba(var(--white), 0.28);
+}
+#radial .mark {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+#radial text {
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+  font-family: var(--font);
+}
+#radial .label {
+  font-size: 12px;
+  fill: rgba(var(--white), 0.72);
+  transition: fill 140ms ease-out;
+}
+#radial .slice.on .label,
+#radial .slice.hover .label {
+  fill: #fff;
+}
+#radial .hint {
+  font-size: 10px;
+  fill: rgba(var(--white), 0.4);
+}
+#radial .centre {
+  fill: rgba(0, 0, 0, 0.6);
+  stroke: rgba(var(--white), 0.1);
+}
+#radial .centre-label {
+  font-size: 10px;
+  fill: rgba(var(--white), 0.85);
+}
+#radial .pointer {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0;
+  transition:
+    transform 90ms ease-out,
+    opacity 120ms ease-out;
+}
+#radial .pointer.shown {
+  opacity: 0.9;
+}
+
+@keyframes radial-fade {
+  from {
+    background: rgba(0, 0, 0, 0);
+  }
+}
+@keyframes radial-fade-out {
+  to {
+    background: rgba(0, 0, 0, 0);
+  }
+}
+@keyframes radial-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+@keyframes radial-shrink {
+  to {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+@keyframes radial-slice {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #radial,
+  #radial *,
+  #radial.closing .ring {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
 }
