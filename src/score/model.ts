@@ -8,7 +8,7 @@ export type ScoreSettings = Pick<Score, 'key' | 'timeSig' | 'measures' | 'tempo'
 export const DEFAULT_SETTINGS: ScoreSettings = {
   key: 'C',
   timeSig: [4, 4],
-  measures: 4,
+  measures: 8,
   tempo: 100,
 };
 

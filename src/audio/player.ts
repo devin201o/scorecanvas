@@ -1,6 +1,6 @@
 import * as Tone from 'tone';
 import { pitchName, samePitches } from '../score/keys';
-import { totalBeats } from '../score/model';
+import { beatsPerMeasure, totalBeats } from '../score/model';
 import type { NoteEvent, Score } from '../score/types';
 
 const VOICES = ['triangle', 'sine'] as const;
@@ -28,6 +28,15 @@ function sounding(events: NoteEvent[]): NoteEvent[] {
   return out;
 }
 
+/** Accent by position in the bar: downbeat, mid-bar, other beats, off-beats. */
+function velocity(start: number, bpm: number): number {
+  const rel = start - Math.floor(start / bpm + 1e-6) * bpm;
+  if (rel < 1e-6) return 1;
+  const onBeat = Math.abs(rel - Math.round(rel)) < 1e-6;
+  if (onBeat && bpm % 2 === 0 && Math.abs(rel - bpm / 2) < 1e-6) return 0.85;
+  return onBeat ? 0.72 : 0.6;
+}
+
 /** One synth per part; plays the whole score from the start. */
 export class Player {
   private synths: Tone.PolySynth[] = [];
@@ -41,6 +50,7 @@ export class Player {
     this.stop();
     this.tempo = score.tempo;
     const spb = 60 / score.tempo;
+    const bpm = beatsPerMeasure(score);
     score.parts.forEach((part, i) => {
       this.synths[i] ??= new Tone.PolySynth(Tone.Synth, {
         oscillator: { type: VOICES[i % VOICES.length] },
@@ -54,6 +64,7 @@ export class Player {
             e.pitches.map(pitchName),
             e.duration * spb * 0.95,
             time,
+            velocity(e.start, bpm),
           );
         }, e.start * spb);
       }

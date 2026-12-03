@@ -5,7 +5,7 @@
 import { fromDiatonic, fromMidi, midi } from '../score/keys';
 import { id } from '../score/model';
 import type { NoteEvent, Pitch } from '../score/types';
-import { type Layout, xToBeat, yToStaffPos } from '../render/layout';
+import { type Layout, rowAtY, xToBeat, yToStaffPos } from '../render/layout';
 
 export type StrokePoint = { x: number; y: number; t: number };
 
@@ -34,8 +34,9 @@ const CORNER_DEG = 60;
 
 const natural = (d: number) => midi(fromDiatonic(d, 'C'));
 
-export function pitchAtY(ctx: ConvertContext, y: number): Pitch {
-  const pos = yToStaffPos(ctx.layout, ctx.part, y);
+/** `row`: the system (line of staves) y is measured in. */
+export function pitchAtY(ctx: ConvertContext, y: number, row = 0): Pitch {
+  const pos = yToStaffPos(ctx.layout, ctx.part, y, row);
   if (!ctx.chromatic) return fromDiatonic(E4 + Math.round(pos), ctx.key);
   // Interpolate between neighbouring letters, then round to a semitone.
   const lo = Math.floor(pos);
@@ -107,8 +108,10 @@ export function strokeToEdit(points: StrokePoint[], ctx: ConvertContext): Stroke
     Math.min(...ys),
     Math.max(...ys),
   ];
+  // A stroke belongs to the row (system) it starts in; x and y are read against that row.
+  const row = rowAtY(l, ys[0]);
   const clampBeat = (b: number) => Math.max(0, Math.min(total - 1e-6, b));
-  const beats = xs.map((x) => clampBeat(xToBeat(l, x)));
+  const beats = xs.map((x) => clampBeat(xToBeat(l, x, row)));
   const snapDown = (b: number) => Math.floor(b / g + 1e-6) * g;
   const note = (start: number, duration: number, pitches: Pitch[]): NoteEvent => ({
     id: id(),
@@ -119,12 +122,12 @@ export function strokeToEdit(points: StrokePoint[], ctx: ConvertContext): Stroke
 
   // Gesture: click -> single note.
   if (maxX - minX < CLICK_PX && maxY - minY < CLICK_PX) {
-    const start = snapDown(clampBeat(xToBeat(l, (minX + maxX) / 2)));
+    const start = snapDown(clampBeat(xToBeat(l, (minX + maxX) / 2, row)));
     return {
       kind: 'single',
       from: start,
       to: start + g,
-      events: [note(start, g, [pitchAtY(ctx, (minY + maxY) / 2)])],
+      events: [note(start, g, [pitchAtY(ctx, (minY + maxY) / 2, row)])],
     };
   }
 
@@ -142,9 +145,9 @@ export function strokeToEdit(points: StrokePoint[], ctx: ConvertContext): Stroke
 
   // Gesture: narrow vertical stroke -> chord in stacked 3rds.
   if (maxX - minX < g * l.beatW && maxY - minY >= 1.5 * l.spacing) {
-    const start = snapDown(clampBeat(xToBeat(l, (minX + maxX) / 2)));
-    const lo = E4 + Math.round(yToStaffPos(l, ctx.part, maxY));
-    const hi = E4 + Math.round(yToStaffPos(l, ctx.part, minY));
+    const start = snapDown(clampBeat(xToBeat(l, (minX + maxX) / 2, row)));
+    const lo = E4 + Math.round(yToStaffPos(l, ctx.part, maxY, row));
+    const hi = E4 + Math.round(yToStaffPos(l, ctx.part, minY, row));
     const pitches: Pitch[] = [];
     for (let d = lo; d <= hi; d += 2) pitches.push(fromDiatonic(d, ctx.key));
     return { kind: 'chord', from: start, to: start + g, events: [note(start, g, pitches)] };
@@ -177,7 +180,7 @@ export function strokeToEdit(points: StrokePoint[], ctx: ConvertContext): Stroke
     if (prev === undefined || Math.abs(ys[i] - stepYs[k]) > Math.abs(prev - stepYs[k]))
       override.set(k, ys[i]);
   }
-  const stepPitches = stepYs.map((y, k) => pitchAtY(ctx, override.get(k) ?? y));
+  const stepPitches = stepYs.map((y, k) => pitchAtY(ctx, override.get(k) ?? y, row));
 
   // 3) merge equal consecutive pitches.
   const events: NoteEvent[] = [];
