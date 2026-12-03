@@ -8,6 +8,7 @@ import { Overlay } from './render/overlay';
 import { renderScore } from './render/vexflow';
 import { captureStrokes } from './stroke/capture';
 import { strokeToEdit } from './stroke/convert';
+import { streamline } from './transforms/streamline';
 import { GRIDS, renderHelp, renderTopbar, type UiState } from './ui/topbar';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -16,7 +17,13 @@ const canvas = $<HTMLCanvasElement>('#overlay');
 const topbar = $('#topbar');
 const help = $('#help');
 
-const state: UiState = { score: emptyScore(), grid: 0.5, active: 0, playing: false };
+const state: UiState = {
+  score: emptyScore(),
+  grid: 0.5,
+  streamline: false,
+  active: 0,
+  playing: false,
+};
 const history = new History();
 const layout = computeLayout(state.score);
 const overlay = new Overlay(canvas);
@@ -40,6 +47,10 @@ function render() {
 }
 
 const actions = {
+  toggleStreamline() {
+    state.streamline = !state.streamline;
+    render();
+  },
   cycleGrid() {
     state.grid = GRIDS[(GRIDS.indexOf(state.grid) + 1) % GRIDS.length];
     render();
@@ -106,6 +117,13 @@ captureStrokes(canvas, {
     overlay.fadeOut(points);
     if (!edit) return;
     const s = state.score;
+    if (state.streamline && edit.kind === 'notes')
+      edit.events = streamline(edit.events, {
+        key: s.key,
+        beatsPerMeasure: beatsPerMeasure(s),
+        totalBeats: totalBeats(s),
+        other: s.parts[1 - state.active].events,
+      });
     commit(() => {
       part.events = replaceRange(
         part.events,
@@ -139,6 +157,9 @@ window.addEventListener('keydown', (e) => {
     case '1':
     case '2':
       return actions.setActive(+e.key - 1);
+    case 's':
+    case 'S':
+      return actions.toggleStreamline();
     case 'g':
     case 'G':
       return actions.cycleGrid();

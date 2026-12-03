@@ -19,3 +19,5 @@ export function transposeDiatonic(events: NoteEvent[], steps: number, key = 'C')
 }
 
 export const transposeUp: ScoreTransform = (events, ctx) => transposeDiatonic(events, 1, ctx.key);
+
+export { streamline } from './streamline';

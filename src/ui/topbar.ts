@@ -7,12 +7,14 @@ export const GRID_LABEL: Record<number, string> = { 0.25: '1/16', 0.5: '1/8', 1:
 export type UiState = {
   score: Score;
   grid: number;
+  streamline: boolean;
   active: number;
   playing: boolean;
 };
 
 export type TopbarActions = {
   cycleGrid: () => void;
+  toggleStreamline: () => void;
   setKey: (k: string) => void;
   setTempo: (bpm: number) => void;
   togglePlay: () => void;
@@ -27,6 +29,8 @@ const opt = (on: boolean) => (on ? 'on' : '');
 export function renderTopbar(el: HTMLElement, s: UiState, a: TopbarActions) {
   el.innerHTML = `
     <span class="brand">Score Canvas</span>
+    <span class="group"><span class="label">pen</span>
+      <button data-pen class="${opt(s.streamline)}">${s.streamline ? 'streamline' : 'raw'} <kbd>S</kbd></button></span>
     <span class="group"><span class="label">grid</span>
       <button data-grid>${GRID_LABEL[s.grid]} <kbd>G</kbd></button></span>
     <span class="group"><span class="label">key</span>
@@ -49,6 +53,7 @@ export function renderTopbar(el: HTMLElement, s: UiState, a: TopbarActions) {
     if (!b) return;
     const d = b.dataset;
     if ('grid' in d) a.cycleGrid();
+    else if ('pen' in d) a.toggleStreamline();
     else if ('play' in d) a.togglePlay();
     else if (d.active) a.setActive(+d.active);
     else if (d.visible) a.toggleVisible(+d.visible);
@@ -65,6 +70,7 @@ export function renderTopbar(el: HTMLElement, s: UiState, a: TopbarActions) {
 
 export const HELP = [
   ['1 / 2', 'active part'],
+  ['S', 'streamline pen (musical cleanup)'],
   ['G', 'grid step'],
   ['Alt + draw', 'chromatic snapping'],
   ['Space', 'play / stop'],

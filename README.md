@@ -14,6 +14,7 @@ npm run build
 | Key                              | Action                                          |
 | -------------------------------- | ----------------------------------------------- |
 | `1` / `2`                        | Active part                                     |
+| `S`                              | Toggle streamline pen (raw ↔ musical cleanup)   |
 | `G`                              | Grid step: 1/16, 1/8, 1/4                       |
 | `Alt` + draw                     | Chromatic snapping (instead of the key's scale) |
 | `Space`                          | Play / stop                                     |
@@ -55,6 +56,16 @@ The input is the stroke points `{x, y, t}` in score coordinates, plus the layout
 4. **Keypoints.** Peaks and troughs (zig-zag detection with hysteresis) and sharp corners (more than 60°) snap to the nearest grid step. There they override the mean. When two keypoints collide in one step, the more extreme one wins.
 5. **Merge.** Consecutive steps with the same pitch become one longer note.
 6. **Overwrite.** `replaceRange` replaces the active part only inside the stroke's time range. Notes that straddle the range edges are trimmed. `normalize` then splits notes at barlines (with ties) and fills the rests.
+
+## Streamline pen (`S`, `src/transforms/streamline.ts`)
+
+Same conversion, then a rule-based musical cleanup that keeps the drawn contour (a note moves at most 2 scale steps and never flips the direction between neighbours):
+
+1. Infer one diatonic triad (I, V, IV, vi, ii) per half-measure from the drawn notes and the other part; the final half-measure is I.
+2. Strong-beat notes snap to chord tones, consonant with the other part where possible.
+3. Leaps over an octave shrink; melodic tritones are nudged; after a leap over a 5th a weak note that turns steps back.
+4. Strong-beat dissonances (2nds, 7ths, tritone) and parallel 5ths/octaves against the other part move one step.
+5. A phrase ending on a half-measure ends on a chord tone (the root over I); a leading tone resolves up to the tonic.
 
 ## Next steps
 
