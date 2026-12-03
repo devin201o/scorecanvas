@@ -59,13 +59,13 @@ The input is the stroke points `{x, y, t}` in score coordinates, plus the layout
 
 ## Streamline pen (`S`, `src/transforms/streamline.ts`)
 
-Same conversion, then a rule-based musical cleanup that keeps the drawn contour (a note moves at most 2 scale steps and never flips the direction between neighbours):
+The drawing only guides the _shape_; streamline recomposes it into a simple tonal melody:
 
-1. Infer one diatonic triad (I, V, IV, vi, ii) per half-measure from the drawn notes and the other part; the final half-measure is I.
-2. Strong-beat notes snap to chord tones, consonant with the other part where possible.
-3. Leaps over an octave shrink; melodic tritones are nudged; after a leap over a 5th a weak note that turns steps back.
-4. Strong-beat dissonances (2nds, 7ths, tritone) and parallel 5ths/octaves against the other part move one step.
-5. A phrase ending on a half-measure ends on a chord tone (the root over I); a leading tone resolves up to the tonic.
+1. **Harmony:** one chord per bar. If the other part plays in that bar, the best-fitting triad (I, V, IV, vi, ii); otherwise a fixed progression (I … IV/vi … V I, so I–IV–V–I over 4 bars).
+2. **Beat skeleton:** on each beat, the chord tone nearest the drawn pitch (at most 3 scale steps away), preferring small steps and avoiding 2nds/7ths/tritones and parallel 5ths/octaves against the other part.
+3. **Off-beats:** an 8th is added only where the drawing moves within the beat: a passing tone between chord tones a 3rd apart, a neighbour tone for a clear bump (≥ 2 steps, so hand jitter is ignored), or an arpeggiated chord tone across a leap. Quarter grid: no off-beats.
+4. **Ending:** a stroke that closes a bar ends on a note held for 2 beats; at the end of the score that note is the tonic.
+5. **Merge:** repeated pitches join into longer notes, so flat stretches become half or whole notes.
 
 ## Next steps
 

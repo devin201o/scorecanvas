@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diatonic, midi, pitchName } from '../score/keys';
+import { diatonic, midi } from '../score/keys';
 import type { NoteEvent, Pitch } from '../score/types';
 import { streamline, type StreamlineContext } from './streamline';
 
@@ -14,70 +14,127 @@ const P = (name: string): Pitch => {
 /** Notes from [start, duration, name] triples. */
 const seq = (...ns: [number, number, string][]): NoteEvent[] =>
   ns.map(([start, duration, n], i) => ({ id: `n${i}`, start, duration, pitches: [P(n)] }));
-const ctx = (other: NoteEvent[] = []): StreamlineContext => ({
+/** A drawn line: one 8th per name, starting at `start`. */
+const drawn = (start: number, names: string[]) =>
+  seq(...names.map((n, i) => [start + i * 0.5, 0.5, n] as [number, number, string]));
+const ctx = (over: Partial<StreamlineContext> = {}): StreamlineContext => ({
   key: 'C',
   beatsPerMeasure: 4,
   totalBeats: 16,
-  other,
+  other: [],
+  subdivide: true,
+  ...over,
 });
-const names = (es: NoteEvent[]) => es.map((e) => e.pitches.map(pitchName).join('+'));
-const CMAJ = new Set([0, 4, 7]);
+
+// Fixed progression in C over 4 bars: I IV V I.
+const CHORDS = [
+  [0, 4, 7],
+  [5, 9, 0],
+  [7, 11, 2],
+  [0, 4, 7],
+];
+const pc = (e: NoteEvent) => midi(e.pitches[0]) % 12;
+const zigzag = drawn(0, [
+  'E4',
+  'G4',
+  'B4',
+  'D5',
+  'C5',
+  'A4',
+  'F4',
+  'A4',
+  'C5',
+  'E5',
+  'D5',
+  'B4',
+  'G4',
+  'A4',
+  'B4',
+  'C5',
+]);
 
 describe('streamline', () => {
-  it('moves a strong-beat non-chord tone to a nearby triad tone', () => {
-    const out = streamline(seq([0, 1, 'F4'], [1, 1, 'G4'], [2, 1, 'A4'], [3, 1, 'G4']), ctx());
-    const first = out[0].pitches[0];
-    expect(CMAJ.has(midi(first) % 12) || [5, 9].includes(midi(first) % 12)).toBe(true); // I or IV/vi chord
-    expect(Math.abs(diatonic(first) - diatonic(P('F4')))).toBeLessThanOrEqual(2);
+  it('puts a chord tone of the bar on every beat', () => {
+    const out = streamline(zigzag, ctx());
+    for (const e of out.filter((e) => Number.isInteger(e.start)))
+      expect(CHORDS[Math.floor(e.start / 4)]).toContain(pc(e));
   });
 
-  it('keeps a rising contour rising', () => {
-    const input = seq(
-      ...(['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'] as const).map(
-        (n, i) => [i * 0.5, 0.5, n] as [number, number, string],
-      ),
+  it('connects off-beat notes by step or with a chord tone', () => {
+    const out = streamline(zigzag, ctx());
+    out.forEach((e, i) => {
+      if (Number.isInteger(e.start) || i === 0 || i === out.length - 1) return;
+      const d = diatonic(e.pitches[0]);
+      const stepwise =
+        Math.abs(d - diatonic(out[i - 1].pitches[0])) === 1 &&
+        Math.abs(d - diatonic(out[i + 1].pitches[0])) === 1;
+      const chordTone = CHORDS[Math.floor(e.start / 4)].includes(pc(e));
+      expect(stepwise || chordTone).toBe(true);
+    });
+  });
+
+  it('turns a flat line into one long note', () => {
+    const out = streamline(seq([0, 4, 'G4']), ctx());
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ start: 0, duration: 4 });
+    expect(pc(out[0])).toBe(7);
+  });
+
+  it('keeps a rising line rising beat to beat', () => {
+    const out = streamline(drawn(0, ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5']), ctx());
+    const m = out.map((e) => midi(e.pitches[0]));
+    m.slice(1).forEach((v, i) => expect(v).toBeGreaterThanOrEqual(m[i]));
+  });
+
+  it('ends the score long, on the tonic', () => {
+    const out = streamline(
+      drawn(8, [
+        'G4',
+        'A4',
+        'B4',
+        'D5',
+        'C5',
+        'B4',
+        'A4',
+        'G4',
+        'A4',
+        'B4',
+        'G4',
+        'E4',
+        'D4',
+        'E4',
+        'F4',
+        'D4',
+      ]),
+      ctx(),
     );
-    const out = streamline(input, ctx()).map((e) => midi(e.pitches[0]));
-    out.slice(1).forEach((m, i) => expect(m).toBeGreaterThan(out[i]));
+    const last = out[out.length - 1];
+    expect(pc(last)).toBe(0);
+    expect(last.duration).toBeGreaterThanOrEqual(2);
   });
 
-  it('never flattens a drawn step into a repeated note', () => {
-    const drawn = ['B4', 'D5', 'E5', 'F5', 'D5', 'C5', 'A4', 'G4'];
-    const input = seq(...drawn.map((n, i) => [i * 0.5, 0.5, n] as [number, number, string]));
-    const out = streamline(input, ctx(seq([0, 4, 'G4']))).map((e) => midi(e.pitches[0]));
-    out.slice(1).forEach((m, i) => expect(m).not.toBe(out[i]));
+  it('stays consonant on the beat against the other part', () => {
+    const other = seq([0, 4, 'C4'], [4, 4, 'C4']);
+    const out = streamline(zigzag, ctx({ other }));
+    for (const e of out.filter((e) => Number.isInteger(e.start)))
+      expect([1, 2, 6, 10, 11]).not.toContain((midi(e.pitches[0]) - 60) % 12);
   });
 
-  it('shrinks leaps over an octave', () => {
-    const out = streamline(seq([0, 1, 'C4'], [1, 1, 'G5']), ctx());
-    expect(Math.abs(diatonic(out[1].pitches[0]) - diatonic(out[0].pitches[0]))).toBeLessThanOrEqual(
-      7,
-    );
-  });
-
-  it('resolves the leading tone up to the tonic', () => {
-    const out = streamline(seq([0, 1.5, 'E4'], [1.5, 0.5, 'B4'], [2, 2, 'D5']), ctx());
-    expect(names(out).slice(1)).toEqual(['B4', 'C5']);
-  });
-
-  it('ends the score on a tonic-triad tone', () => {
-    const out = streamline(seq([12, 2, 'E5'], [14, 2, 'A4']), ctx());
-    expect(CMAJ.has(midi(out[1].pitches[0]) % 12)).toBe(true);
-  });
-
-  it('avoids strong-beat dissonance with the other part', () => {
-    const other = seq([0, 4, 'C4']);
-    const out = streamline(seq([0, 2, 'B4'], [2, 2, 'D5']), ctx(other));
-    for (const e of out) expect([1, 2, 6, 10, 11]).not.toContain((midi(e.pitches[0]) - 60) % 12);
-  });
-
-  it('keeps timing and ignores rests', () => {
-    const input: NoteEvent[] = [
-      ...seq([0, 1.5, 'F4'], [1.5, 0.5, 'D4']),
-      { id: 'r', start: 2, duration: 2, pitches: [] },
-    ];
+  it('fills exactly the drawn range', () => {
+    const input = drawn(1.5, ['E4', 'F4', 'G4', 'A4', 'G4']);
     const out = streamline(input, ctx());
-    expect(out.map((e) => [e.start, e.duration])).toEqual(input.map((e) => [e.start, e.duration]));
-    expect(out[2]).toBe(input[2]);
+    expect(out[0].start).toBe(1.5);
+    expect(out.reduce((s, e) => s + e.duration, 0)).toBe(2.5);
+    out.slice(1).forEach((e, i) => expect(e.start).toBe(out[i].start + out[i].duration));
+  });
+
+  it('ignores small jitter instead of trilling', () => {
+    const out = streamline(drawn(0, ['G4', 'A4', 'G4', 'A4', 'G4', 'A4', 'G4', 'A4']), ctx());
+    expect(out.filter((e) => !Number.isInteger(e.start))).toHaveLength(0);
+  });
+
+  it('uses no off-beats on a quarter grid', () => {
+    const out = streamline(zigzag, ctx({ subdivide: false }));
+    expect(out.every((e) => Number.isInteger(e.start))).toBe(true);
   });
 });

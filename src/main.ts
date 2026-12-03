@@ -123,6 +123,7 @@ captureStrokes(canvas, {
         beatsPerMeasure: beatsPerMeasure(s),
         totalBeats: totalBeats(s),
         other: s.parts[1 - state.active].events,
+        subdivide: state.grid < 1,
       });
     commit(() => {
       part.events = replaceRange(
