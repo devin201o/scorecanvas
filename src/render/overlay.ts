@@ -4,8 +4,8 @@ const FADE_MS = 300;
 /** Canvas layer over the score: the live stroke, fading converted strokes and the playhead. */
 export class Overlay {
   live: Pt[] | null = null;
-  playheadX: number | null = null;
-  playheadH = 0;
+  /** Playhead: x, spanning y0..y1 (one row of staves); null when stopped. */
+  playhead: { x: number; y0: number; y1: number } | null = null;
   private fades: { points: Pt[]; t0: number }[] = [];
   private ctx: CanvasRenderingContext2D;
   private dirty = true;
@@ -64,11 +64,12 @@ export class Overlay {
     }
     c.setLineDash([]);
 
-    if (this.playheadX !== null) {
+    if (this.playhead) {
+      const { x, y0, y1 } = this.playhead;
       c.strokeStyle = '#fff';
       c.beginPath();
-      c.moveTo(Math.round(this.playheadX) + 0.5, 0);
-      c.lineTo(Math.round(this.playheadX) + 0.5, this.playheadH);
+      c.moveTo(Math.round(x) + 0.5, y0);
+      c.lineTo(Math.round(x) + 0.5, y1);
       c.stroke();
     }
   }

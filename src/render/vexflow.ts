@@ -28,21 +28,20 @@ export function renderScore(el: HTMLDivElement, score: Score, l: Layout, active:
   const ctx = renderer.getContext();
   ctx.setFillStyle('#fff').setStrokeStyle('#fff');
 
-  const firstStaves: Stave[] = [];
+  /** Per row: the first stave of each part, for the brace. */
+  const rowStaves: Stave[][] = l.rows.map(() => []);
   score.parts.forEach((part, pi) => {
     const group = ctx.openGroup() as SVGGElement;
     group.setAttribute('class', `part ${pi === active ? 'active' : 'inactive'}`);
-    const chain: { note: StaveNote; tie: boolean }[] = [];
+    const chain: { note: StaveNote; tie: boolean; row: number }[] = [];
 
     l.measures.forEach((meas, m) => {
-      const stave = new Stave(meas.x, l.staves[pi].y, meas.end - meas.x);
-      if (m === 0)
-        stave
-          .addClef('treble')
-          .addKeySignature(score.key)
-          .addTimeSignature(`${score.timeSig[0]}/${score.timeSig[1]}`);
+      const stave = new Stave(meas.x, l.rows[meas.row].staves[pi].y, meas.end - meas.x);
+      const rowStart = m === 0 || l.measures[m - 1].row !== meas.row;
+      if (rowStart) stave.addClef('treble').addKeySignature(score.key);
+      if (m === 0) stave.addTimeSignature(`${score.timeSig[0]}/${score.timeSig[1]}`);
       stave.setContext(ctx).draw();
-      if (m === 0) firstStaves.push(stave);
+      if (rowStart) rowStaves[meas.row].push(stave);
       if (!part.visible) return;
 
       const m0 = m * l.beatsPerMeasure;
@@ -64,8 +63,8 @@ export function renderScore(el: HTMLDivElement, score: Score, l: Layout, active:
           if (pc.dots) Dot.buildAndAttach([note], { all: true });
           notes.push(note);
           targets.push(beatToX(l, m0 + pc.start) + HEAD_INSET);
-          if (!rest) chain.push({ note, tie: i < pieces.length - 1 || !!ev.tieToNext });
-          else chain.push({ note, tie: false });
+          const tie = !rest && (i < pieces.length - 1 || !!ev.tieToNext);
+          chain.push({ note, tie, row: meas.row });
         });
       }
       if (!notes.length) return;
@@ -86,19 +85,27 @@ export function renderScore(el: HTMLDivElement, score: Score, l: Layout, active:
       beams.forEach((b) => b.setContext(ctx).draw());
     });
 
-    chain.forEach(({ note, tie }, i) => {
-      const next = chain[i + 1]?.note;
+    chain.forEach(({ note, tie, row }, i) => {
+      const next = chain[i + 1];
       if (!tie || !next) return;
       const idx = note.getKeys().map((_, k) => k);
-      new StaveTie({ firstNote: note, lastNote: next, firstIndexes: idx, lastIndexes: idx })
-        .setContext(ctx)
-        .draw();
+      const draw = (firstNote: StaveNote | null, lastNote: StaveNote | null) =>
+        new StaveTie({ firstNote, lastNote, firstIndexes: idx, lastIndexes: idx })
+          .setContext(ctx)
+          .draw();
+      // Across a line break: half a tie out to the row end, half in from the next row start.
+      if (next.row === row) draw(note, next.note);
+      else {
+        draw(note, null);
+        draw(null, next.note);
+      }
     });
     ctx.closeGroup();
   });
 
-  if (firstStaves.length > 1) {
-    const [top, bottom] = [firstStaves[0], firstStaves[firstStaves.length - 1]];
+  for (const staves of rowStaves) {
+    if (staves.length < 2) continue;
+    const [top, bottom] = [staves[0], staves[staves.length - 1]];
     new StaveConnector(top, bottom).setType('brace').setContext(ctx).draw();
     new StaveConnector(top, bottom).setType('singleLeft').setContext(ctx).draw();
   }

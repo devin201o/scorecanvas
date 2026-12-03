@@ -3,7 +3,7 @@ import { emptyScore } from '../score/model';
 import { normalize, replaceRange } from '../score/ops';
 import { pitchName } from '../score/keys';
 import type { NoteEvent } from '../score/types';
-import { beatToX, computeLayout, staffPosToY } from '../render/layout';
+import { beatToRow, beatToX, computeLayout, staffPosToY, xToBeat } from '../render/layout';
 import { type ConvertContext, type StrokePoint, strokeToEdit } from './convert';
 
 const score = emptyScore();
@@ -131,5 +131,38 @@ describe('normalize', () => {
       [3, 1, true],
       [4, 1, false],
     ]);
+  });
+});
+
+describe('wrapped layout', () => {
+  // 800px fits 2 bars of 4/4 per row, so 8 bars make 4 rows.
+  const wrapped = computeLayout(score, 800);
+  const wctx: ConvertContext = { ...ctx, layout: wrapped };
+  const row = (beat: number) => beatToRow(wrapped, beat);
+
+  it('wraps bars onto rows that fit the width', () => {
+    expect(wrapped.rows).toHaveLength(4);
+    expect(wrapped.width).toBeLessThanOrEqual(800);
+    expect([0, 4, 8, 12, 31].map(row)).toEqual([0, 0, 1, 1, 3]);
+  });
+
+  it('maps x back to beats within each row', () => {
+    for (const b of [0, 2.5, 8, 9.5, 13, 30])
+      expect(xToBeat(wrapped, beatToX(wrapped, b), row(b))).toBeCloseTo(b);
+  });
+
+  it('reads a stroke against the row it is drawn in', () => {
+    // A rising line over bar 3 (beats 8..12), which starts the second row.
+    const pts: StrokePoint[] = [];
+    for (let i = 0; i <= 40; i++) {
+      const b = 8 + (i / 40) * 3.99;
+      pts.push({ x: beatToX(wrapped, b), y: staffPosToY(wrapped, 0, (i / 40) * 3, 1), t: i * 8 });
+    }
+    const edit = strokeToEdit(pts, wctx)!;
+    expect(edit.kind).toBe('notes');
+    expect(edit.from).toBe(8);
+    expect(edit.to).toBe(12);
+    expect(names(edit.events)[0]).toBe('E4');
+    expect(names(edit.events).at(-1)).toBe('A4');
   });
 });

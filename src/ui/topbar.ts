@@ -2,6 +2,7 @@ import { KEYS } from '../score/keys';
 import type { Score } from '../score/types';
 
 export const GRIDS = [0.25, 0.5, 1];
+export const BARS = [4, 8, 12, 16];
 export const GRID_LABEL: Record<number, string> = { 0.25: '1/16', 0.5: '1/8', 1: '1/4' };
 
 export type UiState = {
@@ -14,6 +15,7 @@ export type UiState = {
 
 export type TopbarActions = {
   cycleGrid: () => void;
+  cycleBars: () => void;
   toggleStreamline: () => void;
   setKey: (k: string) => void;
   setTempo: (bpm: number) => void;
@@ -33,6 +35,8 @@ export function renderTopbar(el: HTMLElement, s: UiState, a: TopbarActions) {
       <button data-pen class="${opt(s.streamline)}">${s.streamline ? 'streamline' : 'raw'} <kbd>S</kbd></button></span>
     <span class="group"><span class="label">grid</span>
       <button data-grid>${GRID_LABEL[s.grid]} <kbd>G</kbd></button></span>
+    <span class="group"><span class="label">bars</span>
+      <button data-bars>${s.score.measures} <kbd>B</kbd></button></span>
     <span class="group"><span class="label">key</span>
       <select data-key>${KEYS.map((k) => `<option ${k === s.score.key ? 'selected' : ''}>${k}</option>`).join('')}</select></span>
     <span class="group"><span class="label">tempo</span>
@@ -53,6 +57,7 @@ export function renderTopbar(el: HTMLElement, s: UiState, a: TopbarActions) {
     if (!b) return;
     const d = b.dataset;
     if ('grid' in d) a.cycleGrid();
+    else if ('bars' in d) a.cycleBars();
     else if ('pen' in d) a.toggleStreamline();
     else if ('play' in d) a.togglePlay();
     else if (d.active) a.setActive(+d.active);
@@ -72,6 +77,7 @@ export const HELP = [
   ['1 / 2', 'active part'],
   ['S', 'streamline pen (musical cleanup)'],
   ['G', 'grid step'],
+  ['B', 'number of bars'],
   ['Alt + draw', 'chromatic snapping'],
   ['Space', 'play / stop'],
   ['⌘Z / ⇧⌘Z', 'undo / redo'],

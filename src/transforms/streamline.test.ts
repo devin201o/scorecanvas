@@ -54,9 +54,11 @@ const zigzag = drawn(0, [
 ]);
 
 describe('streamline', () => {
-  it('puts a chord tone of the bar on every beat', () => {
+  it('puts a chord tone of the bar on strong beats and long notes', () => {
     const out = streamline(zigzag, ctx());
-    for (const e of out.filter((e) => Number.isInteger(e.start)))
+    for (const e of out.filter(
+      (e) => e.start % 2 === 0 || (Number.isInteger(e.start) && e.duration >= 1),
+    ))
       expect(CHORDS[Math.floor(e.start / 4)]).toContain(pc(e));
   });
 
@@ -136,5 +138,94 @@ describe('streamline', () => {
   it('uses no off-beats on a quarter grid', () => {
     const out = streamline(zigzag, ctx({ subdivide: false }));
     expect(out.every((e) => Number.isInteger(e.start))).toBe(true);
+  });
+});
+
+describe('streamline over 8 bars', () => {
+  it('ends the first 4-bar phrase on V and restarts on I', () => {
+    const line = drawn(12, [
+      'E4',
+      'G4',
+      'B4',
+      'D5',
+      'C5',
+      'A4',
+      'F4',
+      'A4',
+      'C5',
+      'E5',
+      'D5',
+      'B4',
+      'G4',
+      'A4',
+      'B4',
+      'C5',
+    ]);
+    const out = streamline(line, ctx({ totalBeats: 32 }));
+    for (const e of out.filter((e) => Number.isInteger(e.start))) {
+      const chord = e.start < 16 ? [7, 11, 2] : [0, 4, 7];
+      expect(chord).toContain(pc(e));
+    }
+  });
+});
+
+describe('streamline on a 16th grid', () => {
+  // A fast line: one scale step per 16th, rising over two bars.
+  const names = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5', 'D5', 'E5', 'F5', 'G5'];
+  const fast = seq(
+    ...Array.from(
+      { length: 32 },
+      (_, i) => [i * 0.25, 0.25, names[Math.min(i, 31 - i, 11)]] as [number, number, string],
+    ),
+  );
+
+  it('writes no 16ths unless the grid allows them', () => {
+    const out = streamline(fast, ctx({ totalBeats: 32 }));
+    expect(out.some((e) => e.duration < 0.5)).toBe(false);
+  });
+
+  it('writes 16th figures where the drawing moves fast', () => {
+    const out = streamline(fast, ctx({ totalBeats: 32, sixteenths: true }));
+    expect(out.some((e) => Math.abs(e.duration - 0.25) < 1e-6)).toBe(true);
+    // Every note starts on the 16th grid and the figures move by step.
+    for (const e of out) expect(Number.isInteger(e.start * 4)).toBe(true);
+    for (let i = 1; i < out.length; i++)
+      if (out[i].duration <= 0.25 && out[i - 1].duration <= 0.25)
+        expect(
+          Math.abs(diatonic(out[i].pitches[0]) - diatonic(out[i - 1].pitches[0])),
+        ).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('streamline phrasing', () => {
+  // A rising-then-falling line over 8 bars, one point per 8th (staff steps above E4).
+  const STEPS_C = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+  const name = (d: number) => `${STEPS_C[(d + 2) % 7]}${4 + Math.floor((d + 2) / 7)}`;
+  const arch = seq(
+    ...Array.from({ length: 64 }, (_, i) => {
+      const b = i / 2;
+      return [b, 0.5, name(Math.round(b < 16 ? b / 2 : 16 - b / 2))] as [number, number, string];
+    }),
+  );
+  const out = streamline(arch, ctx({ totalBeats: 32 }));
+  const rhythmOf = (bar: number) =>
+    out
+      .filter((e) => e.start >= bar * 4 && e.start < bar * 4 + 4)
+      .map((e) => [e.start - bar * 4, e.duration]);
+
+  it('repeats a bar rhythm as a motif', () => {
+    expect(rhythmOf(1)).toEqual(rhythmOf(0));
+  });
+
+  it('ends each 4-bar phrase on a long note', () => {
+    for (const end of [16, 32]) {
+      const last = out.filter((e) => e.start < end).at(-1)!;
+      expect(last.start + last.duration).toBe(end);
+      expect(last.duration).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('ends on the tonic', () => {
+    expect(pc(out.at(-1)!)).toBe(0);
   });
 });

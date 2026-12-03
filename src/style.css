@@ -107,7 +107,8 @@ button.meta.off {
 
 #stage {
   position: relative;
-  margin: 24px;
+  width: fit-content;
+  margin: 24px auto;
 }
 #overlay {
   position: absolute;

@@ -16,6 +16,7 @@ npm run build
 | `1` / `2`                        | Active part                                     |
 | `S`                              | Toggle streamline pen (raw ↔ musical cleanup)   |
 | `G`                              | Grid step: 1/16, 1/8, 1/4                       |
+| `B`                              | Bars: 4, 8, 12, 16 (default 8); wraps to fit    |
 | `Alt` + draw                     | Chromatic snapping (instead of the key's scale) |
 | `Space`                          | Play / stop                                     |
 | `Cmd/Ctrl+Z`, `Shift+Cmd/Ctrl+Z` | Undo / redo                                     |
@@ -59,13 +60,15 @@ The input is the stroke points `{x, y, t}` in score coordinates, plus the layout
 
 ## Streamline pen (`S`, `src/transforms/streamline.ts`)
 
-The drawing only guides the _shape_; streamline recomposes it into a simple tonal melody:
+The drawing guides the _shape_ and how busy each bar is; streamline recomposes it into a tonal melody:
 
-1. **Harmony:** one chord per bar. If the other part plays in that bar, the best-fitting triad (I, V, IV, vi, ii); otherwise a fixed progression (I … IV/vi … V I, so I–IV–V–I over 4 bars).
-2. **Beat skeleton:** on each beat, the chord tone nearest the drawn pitch (at most 3 scale steps away), preferring small steps and avoiding 2nds/7ths/tritones and parallel 5ths/octaves against the other part.
-3. **Off-beats:** an 8th is added only where the drawing moves within the beat: a passing tone between chord tones a 3rd apart, a neighbour tone for a clear bump (≥ 2 steps, so hand jitter is ignored), or an arpeggiated chord tone across a leap. Quarter grid: no off-beats.
-4. **Ending:** a stroke that closes a bar ends on a note held for 2 beats; at the end of the score that note is the tonic.
+1. **Harmony:** one chord per bar. If the other part plays in that bar, the best-fitting triad (I, V, IV, vi, ii); otherwise a fixed progression in 4-bar phrases: each phrase starts on I and ends on V (a half cadence), and the score ends V–I. So I–IV–V–I over 4 bars, I–IV–vi–V | I–IV–V–I over 8.
+2. **Rhythm:** each bar takes a pattern from a small vocabulary (half notes, quarters, dotted quarter + 8th, 8ths, and 16th figures on a 1/16 grid), picked by how much the drawing moves in that bar. Back-and-forth jitter of one step does not count. Patterns repeat to make motifs: the 2nd bar of a phrase echoes the 1st, and each phrase echoes the one before. The 3rd bar contrasts. A phrase's last bar (and the last bar of a stroke that closes a bar) ends on a 2-beat note. The grid limits the shortest value: 1/4 gives quarters and longer, 1/8 adds 8ths, 1/16 adds 16ths.
+3. **Pitch:** all notes are chosen together by dynamic programming, each at most 3 scale steps from the drawing. The costs favour chord tones on strong beats (beats 1 and 3, notes of a beat or longer, the first and last note), mostly stepwise motion, non-chord tones approached and left by step, a step back after a leap, following the drawing's direction, and consonance (no 2nds/7ths/tritones on the beat, no parallel 5ths/octaves) with the other part. At the end of the score the last note is the tonic.
+4. **Motif:** a bar that repeats an earlier bar's rhythm also takes that bar's melody, transposed, if it fits the drawing nearly as well. This gives sequences, such as the same figure a step higher.
 5. **Merge:** repeated pitches join into longer notes, so flat stretches become half or whole notes.
+
+Playback accents the bar: downbeats loudest, then mid-bar, other beats, and off-beats softest.
 
 ## Next steps
 

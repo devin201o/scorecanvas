@@ -2,14 +2,14 @@ import './style.css';
 import { Player } from './audio/player';
 import { History } from './score/history';
 import { beatsPerMeasure, emptyScore, totalBeats } from './score/model';
-import { replaceRange } from './score/ops';
-import { beatToX, computeLayout } from './render/layout';
+import { normalize, replaceRange } from './score/ops';
+import { beatToRow, beatToX, computeLayout } from './render/layout';
 import { Overlay } from './render/overlay';
 import { renderScore } from './render/vexflow';
 import { captureStrokes } from './stroke/capture';
 import { strokeToEdit } from './stroke/convert';
 import { streamline } from './transforms/streamline';
-import { GRIDS, renderHelp, renderTopbar, type UiState } from './ui/topbar';
+import { BARS, GRIDS, renderHelp, renderTopbar, type UiState } from './ui/topbar';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const scoreEl = $<HTMLDivElement>('#score');
@@ -25,12 +25,27 @@ const state: UiState = {
   playing: false,
 };
 const history = new History();
-const layout = computeLayout(state.score);
+const STAGE_MARGIN = 24; // #stage margin in style.css
+/** Bars wrap onto new rows to fit the window; the stage shrinks to the score and is centred. */
+const fitLayout = () =>
+  computeLayout(state.score, document.documentElement.clientWidth - 2 * STAGE_MARGIN);
+let layout = fitLayout();
 const overlay = new Overlay(canvas);
 const player = new Player();
-overlay.resize(layout.width, layout.height);
-overlay.playheadH = layout.height;
 renderHelp(help);
+
+/** Rebuild the layout when the bar count or the available width changes. */
+function relayout() {
+  layout = fitLayout();
+  overlay.resize(layout.width, layout.height);
+}
+relayout();
+window.addEventListener('resize', () => {
+  const next = fitLayout();
+  if (next.rows.length === layout.rows.length && next.width === layout.width) return;
+  relayout();
+  render();
+});
 
 /** Record an undo snapshot, mutate the score, re-render. */
 function commit(mutate: () => void) {
@@ -41,6 +56,7 @@ function commit(mutate: () => void) {
 
 function render() {
   const { score, active } = state;
+  if (layout.measures.length !== score.measures) relayout();
   renderScore(scoreEl, score, layout, active);
   overlay.invalidate();
   renderTopbar(topbar, state, actions);
@@ -54,6 +70,15 @@ const actions = {
   cycleGrid() {
     state.grid = GRIDS[(GRIDS.indexOf(state.grid) + 1) % GRIDS.length];
     render();
+  },
+  cycleBars() {
+    if (player.playing) player.stop();
+    const s = state.score;
+    const n = BARS[(BARS.indexOf(s.measures) + 1) % BARS.length];
+    commit(() => {
+      s.measures = n;
+      for (const p of s.parts) p.events = normalize(p.events, totalBeats(s), beatsPerMeasure(s));
+    });
   },
   setKey(k: string) {
     commit(() => (state.score.key = k));
@@ -85,15 +110,23 @@ const actions = {
 
 player.onStop = () => {
   state.playing = false;
-  overlay.playheadX = null;
+  overlay.playhead = null;
   overlay.invalidate();
   render();
 };
 
 function tickPlayhead() {
   if (!player.playing) return;
-  overlay.playheadX = beatToX(layout, Math.min(Math.max(0, player.beat), layout.totalBeats - 1e-6));
-  if (player.beat >= layout.totalBeats) overlay.playheadX = layout.measures.at(-1)!.end;
+  const beat = Math.min(Math.max(0, player.beat), layout.totalBeats - 1e-6);
+  const row = layout.rows[beatToRow(layout, beat)];
+  const x = player.beat >= layout.totalBeats ? layout.measures.at(-1)!.end : beatToX(layout, beat);
+  if (overlay.playhead?.y0 !== row.top) {
+    // New row: scroll it into view if it is off screen.
+    const r = canvas.getBoundingClientRect();
+    if (r.top + row.top < 0 || r.top + row.bottom > innerHeight)
+      scrollBy({ top: r.top + row.top - 24, behavior: 'smooth' });
+  }
+  overlay.playhead = { x, y0: row.top, y1: row.bottom };
   overlay.invalidate();
   requestAnimationFrame(tickPlayhead);
 }
@@ -124,6 +157,7 @@ captureStrokes(canvas, {
         totalBeats: totalBeats(s),
         other: s.parts[1 - state.active].events,
         subdivide: state.grid < 1,
+        sixteenths: state.grid < 0.5,
       });
     commit(() => {
       part.events = replaceRange(
@@ -164,6 +198,9 @@ window.addEventListener('keydown', (e) => {
     case 'g':
     case 'G':
       return actions.cycleGrid();
+    case 'b':
+    case 'B':
+      return actions.cycleBars();
     case '?':
       return actions.toggleHelp();
     case 'Escape':
